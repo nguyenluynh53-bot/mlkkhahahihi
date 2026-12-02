@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Máy Lọc Không Khí 🌿 IoT ESP32 & Bluetooth</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Quicksand & Comfortaa -->
+  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@600;700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Quicksand', 'sans-serif'],
+            cute: ['Comfortaa', 'cursive'],
+          },
+          colors: {
+            cuteBg: '#fff5f7',
+            cuteCard: '#ffffff',
+            pinkPastel: '#ffb6c1',
+            pinkSoft: '#ff8da1',
+            mintPastel: '#a8e6cf',
+            cyanPastel: '#b3e5fc',
+            yellowPastel: '#fff176',
+            purplePastel: '#d7263d',
+            textMain: '#5a4b56'
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #e8f8ec;
+      background-image: 
+        radial-gradient(at 10% 20%, #c8e6c9 0px, transparent 40%),
+        radial-gradient(at 90% 10%, #a5d6a7 0px, transparent 40%),
+        radial-gradient(at 50% 90%, #dcedc8 0px, transparent 50%);
+      background-attachment: fixed;
+      color: #2d5a3b;
+    }
+    .cute-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      border: 3px solid #ffe3ec;
+      box-shadow: 0 10px 25px -5px rgba(255, 182, 193, 0.3);
+    }
+
+    .cute-shadow {
+      box-shadow: 0 8px 20px -4px rgba(255, 141, 161, 0.35);
+    }
+
+    .cute-shadow-sm {
+      box-shadow: 0 4px 12px rgba(255, 182, 193, 0.25);
+    }
+
+    @keyframes pulse-heart {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .heart-beat {
+      animation: pulse-heart 1.5s infinite ease-in-out;
+    }
+
+    @keyframes spin-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .flower-spin {
+      animation: spin-slow 12s linear infinite;
+    }
+
+    @keyframes flash-alert {
+      0% { background-color: rgba(254, 202, 202, 0.95); }
+      50% { background-color: rgba(239, 68, 68, 0.95); color: white; }
+      100% { background-color: rgba(254, 202, 202, 0.95); }
+    }
+
+    .fire-alert-box {
+      animation: flash-alert 1s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between font-sans antialiased">
+
+  <!-- BANNER CẢNH BÁO CHÁY NỔ KHẨN CẤP -->
+  <div id="fireAlertBanner" class="hidden fire-alert-box text-red-900 font-bold px-4 py-3 text-center text-sm md:text-base shadow-lg z-50 flex flex-wrap items-center justify-center gap-3 border-b-4 border-red-700">
+    <i class="fa-solid fa-triangle-exclamation text-2xl animate-bounce"></i>
+    <span id="fireAlertText">🚨 CẢNH BÁO NGUY CƠ CHÁY NỔ / KHÍ ĐỘC CAO! Phát hiện lượng CO2 hoặc Khí gas vượt mức nguy hiểm!</span>
+    <button onclick="resendAlertEmail()" class="bg-red-700 text-white px-3 py-1 rounded-xl text-xs hover:bg-red-800 transition shadow flex items-center gap-1">
+      <i class="fa-solid fa-envelope"></i> Gửi Lại Email
+    </button>
+    <button onclick="dismissFireAlert()" class="bg-white text-red-600 px-3 py-1 rounded-xl text-xs hover:bg-red-100 transition shadow">Đã rõ</button>
+  </div>
+
+  <!-- MODAL ĐĂNG NHẬP / LƯU THÔNG TIN NGƯỜI SỬ DỤNG -->
+  <div id="userModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="cute-card rounded-3xl p-6 w-full max-w-md space-y-4 border-4 border-pink-200 relative my-auto">
+      <div class="flex items-center justify-between border-b-2 border-pink-100 pb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-2xl bg-pink-100 flex items-center justify-center text-pink-500">
+            <i class="fa-solid fa-envelope-circle-check"></i>
+          </div>
+          <div>
+            <h3 class="font-cute font-bold text-lg text-slate-700">Đăng Nhập & Tự Gửi Email</h3>
+            <span id="savedStatusTag" class="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full hidden">
+              <i class="fa-solid fa-circle-check"></i> Đã ghi nhớ cho các lần sau
+            </span>
+          </div>
+        </div>
+        <button onclick="closeUserModal()" class="text-slate-400 hover:text-pink-500 text-lg">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500">Hệ thống tự động gửi email từ hòm thư riêng tới email người dùng đã đăng nhập theo tin nhắn mặc định.</p>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-pink-500 mb-1">Tên NSD (Người sử dụng):</label>
+          <input type="text" id="inputUserName" placeholder="Ví dụ: Nguyễn Thị Mai Linh" 
+                 class="w-full bg-white border-2 border-pink-200 rounded-2xl px-3.5 py-2.5 font-bold text-slate-700 focus:outline-none focus:border-pink-400">
+        </div>
+
+        <div>
+          <label class="block font-bold text-pink-500 mb-1">Email đăng nhập (Nhận thông báo):</label>
+          <input type="email" id="inputUserEmail" placeholder="Ví dụ: mailinh@gmail.com" 
+                 class="w-full bg-white border-2 border-pink-200 rounded-2xl px-3.5 py-2.5 font-bold text-slate-700 focus:outline-none focus:border-pink-400">
+        </div>
+
+        <div>
+          <label class="block font-bold text-pink-500 mb-1">IP Máy (ESP32):</label>
+          <input type="text" id="inputUserIp" placeholder="Ví dụ: 192.168.1.10" 
+                 class="w-full bg-white border-2 border-pink-200 rounded-2xl px-3.5 py-2.5 font-bold text-slate-700 focus:outline-none focus:border-pink-400">
+        </div>
+
+        <div class="bg-pink-50/80 rounded-2xl p-3 border border-pink-200 space-y-1.5">
+          <label class="block font-bold text-pink-600">📤 URL Google Apps Script (Email riêng gửi đi):</label>
+          <input type="url" id="inputScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" 
+                 class="w-full bg-white border border-pink-200 rounded-xl px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:border-pink-400">
+          <p class="text-[11px] text-slate-500">Tin nhắn mặc định: <i>"Xin chào bạn, tôi là MLKK 🌿 tôi sẽ giúp cho ngôi nhà của bạn  ^-^"</i></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 pt-2">
+        <button onclick="saveUserInfo()" class="flex-1 bg-gradient-to-r from-pink-400 to-rose-400 hover:from-pink-500 text-white font-bold text-xs py-3 rounded-2xl cute-shadow transition">
+          <i class="fa-solid fa-floppy-disk mr-1"></i> Lưu & Ghi Nhớ
+        </button>
+        <button id="btnTestEmail" onclick="testEmailAlert()" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-700 border border-emerald-300 font-bold text-xs px-3.5 py-3 rounded-2xl transition flex items-center gap-1.5">
+          <i class="fa-solid fa-paper-plane"></i> Thử Email
+        </button>
+        <button id="btnLogoutUser" onclick="logoutUserInfo()" class="hidden bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 border border-slate-200 font-bold text-xs px-3 py-3 rounded-2xl transition" title="Xóa thông tin đã lưu">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header class="cute-card sticky top-0 z-40 border-b-4 border-pink-200 px-4 lg:px-8 py-3 rounded-b-3xl">
+    <div class="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-4">
+      
+      <!-- LOGO CHUẨN SVG -->
+      <div class="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-[#e3f4ee] flex items-center justify-center cute-shadow relative border-2 border-emerald-300 overflow-hidden shadow-inner">
+            <svg viewBox="0 0 100 100" class="w-9 h-9" xmlns="http://www.w3.org/2000/svg">
+              <line x1="50" y1="12" x2="50" y2="88" stroke="#4ade80" stroke-width="3" stroke-linecap="round"/>
+              <path d="M50 10 C 47 18, 53 18, 50 25 C 47 18, 53 18, 50 10 Z" fill="#86efac" stroke="#4ade80" stroke-width="2"/>
+              <path d="M50 32 C 40 28, 32 35, 40 42 C 46 44, 48 38, 50 32 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="2"/>
+              <path d="M50 32 C 60 28, 68 35, 60 42 C 54 44, 52 38, 50 32 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="2"/>
+              <path d="M50 50 C 36 46, 28 54, 38 62 C 46 64, 48 56, 50 50 Z" fill="#86efac" stroke="#4ade80" stroke-width="2.5"/>
+              <path d="M50 50 C 64 46, 72 54, 62 62 C 54 64, 52 56, 50 50 Z" fill="#86efac" stroke="#4ade80" stroke-width="2.5"/>
+              <path d="M50 68 C 40 64, 32 71, 40 78 C 46 80, 48 74, 50 68 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="2"/>
+              <path d="M50 68 C 60 64, 68 71, 60 78 C 54 80, 52 74, 50 68 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="2"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-cute font-bold text-xl text-pink-500 tracking-wide">Máy Lọc Không Khí 🌿</h1>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-pink-100 text-pink-500 border border-pink-300">IoT ESP32</span>
+            </div>
+            <p id="headerUserGreeting" class="text-xs text-pink-400 font-semibold">Góc Nhỏ Trong Lành Của Bạn 🌱</p>
+          </div>
+        </div>
+
+        <button onclick="openUserModal()" class="lg:hidden bg-pink-100 hover:bg-pink-200 text-pink-600 px-3 py-2 rounded-2xl text-xs font-bold border border-pink-300 flex items-center gap-1.5">
+          <i class="fa-solid fa-envelope"></i>
+          <span id="mobileUserBadge">Đăng nhập Email</span>
+        </button>
+      </div>
+
+      <!-- CONNECTION BAR -->
+      <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+        <button onclick="openUserModal()" class="hidden lg:flex bg-pink-100 hover:bg-pink-200 text-pink-600 px-3 py-2 rounded-2xl text-xs font-bold border border-pink-300 items-center gap-1.5 transition cute-shadow-sm">
+          <i class="fa-solid fa-envelope"></i>
+          <span id="desktopUserBadge">Đăng nhập Email</span>
+        </button>
+
+        <div class="flex bg-pink-100 p-1 rounded-2xl border border-pink-200">
+          <button id="tabWifi" onclick="switchConnMode('wifi')" class="px-3 py-1 rounded-xl text-xs font-bold bg-white text-pink-500 shadow-sm transition">Wi-Fi</button>
+          <button id="tabBt" onclick="switchConnMode('bluetooth')" class="px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition">Bluetooth M38 📶</button>
+        </div>
+
+        <div id="wifiInputGroup" class="relative flex-1 sm:w-44">
+          <input type="text" id="espIpInput" placeholder="IP (vd: 192.168.1.15)" 
+                 class="w-full bg-white border-2 border-pink-200 text-xs text-pink-700 font-bold rounded-2xl pl-8 pr-3 py-2 focus:outline-none focus:border-pink-400 shadow-inner">
+          <i class="fa-solid fa-wifi absolute left-2.5 top-3 text-xs text-pink-300"></i>
+        </div>
+
+        <button id="btnConnectWifi" onclick="toggleWifiConnect()" 
+                class="bg-gradient-to-r from-pink-400 to-pink-300 hover:from-pink-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 flex items-center gap-1.5">
+          <i class="fa-solid fa-plug"></i>
+          <span>Kết Nối</span>
+        </button>
+
+        <button id="btnConnectBt" onclick="toggleBluetoothConnect()" 
+                class="hidden bg-gradient-to-r from-indigo-400 to-sky-400 hover:from-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 items-center gap-1.5">
+          <i class="fa-solid fa-bluetooth-b"></i>
+          <span>Ghép M38</span>
+        </button>
+
+        <div id="statusBadge" class="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white border-2 border-pink-100 text-xs cute-shadow-sm">
+          <span id="statusDot" class="w-3 h-3 rounded-full bg-pink-300"></span>
+          <span id="statusText" class="text-pink-300 font-bold">Offline</span>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN DASHBOARD CONTENT -->
+  <main class="max-w-7xl mx-auto px-4 lg:px-8 py-6 flex-grow w-full space-y-6">
+
+    <!-- AQI HERO BANNER -->
+    <div id="aqiBanner" class="cute-card rounded-3xl p-6 border-3 border-emerald-200 relative overflow-hidden">
+      <div class="absolute -right-6 -bottom-6 opacity-20 text-emerald-400 text-9xl pointer-events-none flower-spin">🌿</div>
+      <div class="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6">
+        <div class="flex items-center gap-5">
+          <div id="aqiBadgeBg" class="w-24 h-24 rounded-3xl bg-emerald-100 border-2 border-emerald-300 flex flex-col items-center justify-center cute-shadow-sm">
+            <span class="text-[11px] text-emerald-600 font-bold uppercase tracking-wider">PM2.5</span>
+            <span id="mainPm25Val" class="text-4xl font-cute font-bold text-emerald-500 my-0.5">--</span>
+            <span class="text-[10px] text-emerald-500 font-semibold">µg/m³</span>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="aqiStatusText" class="text-2xl lg:text-3xl font-cute font-bold text-emerald-500">Đang chờ kết nối...</h2>
+              <span id="aqiBadgeLabel" class="text-xs font-bold bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full border border-emerald-300">Chờ</span>
+            </div>
+            <p id="aqiDesc" class="text-xs lg:text-sm text-slate-500 font-medium mt-1.5 max-w-xl">Vui lòng nhập thông tin NSD, Email, IP và kết nối vào ESP32.</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 bg-pink-50/80 p-3.5 rounded-2xl border-2 border-pink-200 text-xs w-full lg:w-auto justify-around cute-shadow-sm">
+          <div class="text-center px-3">
+            <p class="text-pink-400 text-[11px] font-bold">Khí CO2</p>
+            <p id="bannerCo2" class="font-cute font-bold text-amber-500 text-sm mt-0.5">-- ppm</p>
+          </div>
+          <div class="h-8 w-[2px] bg-pink-200 rounded-full"></div>
+          <div class="text-center px-3">
+            <p class="text-pink-400 text-[11px] font-bold">Khí Độc/Gas</p>
+            <p id="bannerGas" class="font-cute font-bold text-emerald-500 text-sm mt-0.5">--</p>
+          </div>
+          <div class="h-8 w-[2px] bg-pink-200 rounded-full"></div>
+          <div class="text-center px-3">
+            <p class="text-pink-400 text-[11px] font-bold">Nhiệt Độ</p>
+            <p id="bannerTemp" class="font-cute font-bold text-sky-400 text-sm mt-0.5">-- °C</p>
+          </div>
+          <div class="h-8 w-[2px] bg-pink-200 rounded-full"></div>
+          <div class="text-center px-3">
+            <p class="text-pink-400 text-[11px] font-bold">Độ Ẩm</p>
+            <p id="bannerHumid" class="font-cute font-bold text-pink-400 text-sm mt-0.5">-- %</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SENSOR METRICS CARDS -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      
+      <!-- PM2.5 CARD -->
+      <div class="cute-card rounded-3xl p-5 hover:border-sky-300 transition-all duration-300">
+        <div class="flex items-center justify-between text-slate-400 mb-3">
+          <span class="text-xs font-bold text-sky-400">Bụi Mịn PM2.5</span>
+          <div class="w-9 h-9 rounded-2xl bg-sky-100 flex items-center justify-center text-sky-400 text-lg">☁️</div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline gap-1">
+            <span id="cardPm25" class="text-3xl font-cute font-bold text-slate-700">--</span>
+            <span class="text-xs text-slate-400 font-semibold">µg/m³</span>
+          </div>
+          <span id="badgePm25" class="text-[10px] px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold border border-slate-200">--</span>
+        </div>
+        <div class="w-full bg-slate-100 h-3 rounded-full mt-4 overflow-hidden p-0.5 border border-slate-200">
+          <div id="barPm25" class="bg-gradient-to-r from-sky-300 to-emerald-300 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- CO2 CARD -->
+      <div class="cute-card rounded-3xl p-5 hover:border-amber-300 transition-all duration-300">
+        <div class="flex items-center justify-between text-slate-400 mb-3">
+          <span class="text-xs font-bold text-amber-500">Nồng Độ CO2</span>
+          <div class="w-9 h-9 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-500 text-lg">🌾</div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline gap-1">
+            <span id="cardCo2" class="text-3xl font-cute font-bold text-slate-700">--</span>
+            <span class="text-xs text-slate-400 font-semibold">ppm</span>
+          </div>
+          <span id="badgeCo2" class="text-[10px] px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold border border-slate-200">--</span>
+        </div>
+        <div class="w-full bg-slate-100 h-3 rounded-full mt-4 overflow-hidden p-0.5 border border-slate-200">
+          <div id="barCo2" class="bg-gradient-to-r from-amber-300 to-orange-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- GAS / FIRE SENSOR CARD -->
+      <div id="gasCardContainer" class="cute-card rounded-3xl p-5 hover:border-red-300 transition-all duration-300">
+        <div class="flex items-center justify-between text-slate-400 mb-3">
+          <span class="text-xs font-bold text-red-500">Cảm Biến Khí Độc/Gas</span>
+          <div class="w-9 h-9 rounded-2xl bg-red-100 flex items-center justify-center text-red-500 text-lg">🔥</div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline gap-1">
+            <span id="cardGas" class="text-3xl font-cute font-bold text-slate-700">--</span>
+            <span class="text-xs text-slate-400 font-semibold">%</span>
+          </div>
+          <span id="badgeGas" class="text-[10px] px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold border border-slate-200">--</span>
+        </div>
+        <div class="w-full bg-slate-100 h-3 rounded-full mt-4 overflow-hidden p-0.5 border border-slate-200">
+          <div id="barGas" class="bg-gradient-to-r from-emerald-300 to-red-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- TEMP CARD -->
+      <div class="cute-card rounded-3xl p-5 hover:border-pink-300 transition-all duration-300">
+        <div class="flex items-center justify-between text-slate-400 mb-3">
+          <span class="text-xs font-bold text-pink-400">Nhiệt Độ</span>
+          <div class="w-9 h-9 rounded-2xl bg-pink-100 flex items-center justify-center text-pink-400 text-lg">🌡️</div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline gap-1">
+            <span id="cardTemp" class="text-3xl font-cute font-bold text-slate-700">--</span>
+            <span class="text-xs text-slate-400 font-semibold">°C</span>
+          </div>
+          <span class="text-[10px] px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold border border-slate-200">--</span>
+        </div>
+        <div class="w-full bg-slate-100 h-3 rounded-full mt-4 overflow-hidden p-0.5 border border-slate-200">
+          <div id="barTemp" class="bg-gradient-to-r from-pink-300 to-rose-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- HUMIDITY CARD -->
+      <div class="cute-card rounded-3xl p-5 hover:border-purple-300 transition-all duration-300">
+        <div class="flex items-center justify-between text-slate-400 mb-3">
+          <span class="text-xs font-bold text-purple-400">Độ Ẩm Phòng</span>
+          <div class="w-9 h-9 rounded-2xl bg-purple-100 flex items-center justify-center text-purple-400 text-lg">💧</div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <div class="flex items-baseline gap-1">
+            <span id="cardHumid" class="text-3xl font-cute font-bold text-slate-700">--</span>
+            <span class="text-xs text-slate-400 font-semibold">%</span>
+          </div>
+          <span class="text-[10px] px-3 py-1 rounded-full bg-slate-100 text-slate-500 font-bold border border-slate-200">--</span>
+        </div>
+        <div class="w-full bg-slate-100 h-3 rounded-full mt-4 overflow-hidden p-0.5 border border-slate-200">
+          <div id="barHumid" class="bg-gradient-to-r from-purple-300 to-pink-300 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- FILTER LIFESPAN & CHARTS -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- CỘT 1: QUẢN LÝ MÀNG LỌC BỤI -->
+      <div class="cute-card rounded-3xl p-6 space-y-4 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b-2 border-pink-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-500 text-base cute-shadow-sm">
+                <i class="fa-solid fa-filter"></i>
+              </div>
+              <h3 class="font-cute font-bold text-sm text-slate-700">Tuổi Thọ Màng Lọc</h3>
+            </div>
+            <span id="filterStatusBadge" class="text-[10px] px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200">Còn Tốt</span>
+          </div>
+
+          <div class="space-y-3 text-xs mt-4">
+            <div class="flex justify-between items-center font-medium text-slate-600">
+              <span>Thời gian định mức:</span>
+              <select id="filterDurationSelect" onchange="updateFilterDuration()" class="bg-white border-2 border-pink-200 font-bold text-pink-600 rounded-xl px-2 py-1 focus:outline-none">
+                <option value="90">3 Tháng (90 ngày)</option>
+                <option value="180" selected>6 Tháng (180 ngày)</option>
+                <option value="365">1 Năm (365 ngày)</option>
+              </select>
+            </div>
+            
+            <div class="flex justify-between font-medium text-slate-600 pt-1">
+              <span>Còn lại:</span>
+              <span id="filterDaysRemaining" class="font-bold text-emerald-600">180 ngày</span>
+            </div>
+
+            <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden p-0.5 border border-slate-200">
+              <div id="filterProgressBar" class="bg-gradient-to-r from-emerald-300 to-teal-400 h-full rounded-full transition-all duration-500" style="width: 100%"></div>
+            </div>
+
+            <p id="filterNoticeText" class="text-[11px] text-slate-400 italic">Màng lọc hoạt động tốt, hệ thống sẽ nhắc nhở khi đến hạn.</p>
+          </div>
+        </div>
+
+        <button onclick="resetFilterTimer()" class="w-full py-2.5 bg-pink-100 hover:bg-pink-200 text-pink-600 font-bold text-xs rounded-xl transition border border-pink-300 cute-shadow-sm">
+          <i class="fa-solid fa-rotate-right mr-1"></i> Đã thay màng lọc mới (Reset)
+        </button>
+      </div>
+
+      <!-- BIỂU ĐỒ TRÒN & SO SÁNH QUA TỪNG NGÀY (MẶC ĐỊNH 0) -->
+      <div class="cute-card rounded-3xl p-6 lg:col-span-2 flex flex-col justify-between space-y-6">
+        
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-cute font-bold text-lg text-slate-700">Thống Kê & So Sánh 📊</h3>
+            <p class="text-xs text-pink-400 font-semibold">Dữ liệu thực tế từ khi kết nối thiết bị (Mặc định 0)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="resetChartsData()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-100 text-rose-600 hover:bg-rose-200 border border-rose-200 transition flex items-center gap-1" title="Xóa toàn bộ số liệu biểu đồ về 0">
+              <i class="fa-solid fa-trash-can"></i> Reset Biểu Đồ
+            </button>
+            <div class="flex bg-pink-100 p-1 rounded-2xl border border-pink-200">
+              <button id="tabPieChart" onclick="switchChartTab('pie')" class="px-3 py-1 rounded-xl text-xs font-bold bg-white text-pink-500 shadow-sm transition">Trong Ngày (Tròn)</button>
+              <button id="tabBarChart" onclick="switchChartTab('bar')" class="px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition">So Sánh Ngày (Cột)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="pieChartContainer" class="w-full h-64 relative flex items-center justify-center">
+          <canvas id="dailyPieChart"></canvas>
+        </div>
+
+        <div id="barChartContainer" class="w-full h-64 relative hidden">
+          <canvas id="comparisonBarChart"></canvas>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-3 border-t-2 border-pink-100 text-center text-xs">
+          <div class="bg-pink-50 p-2 rounded-2xl border border-pink-200">
+            <p class="text-pink-400 font-bold">2 Ngày Trước</p>
+            <p id="compareBefore" class="font-cute font-bold text-slate-500 text-sm mt-1">0 µg/m³</p>
+          </div>
+          <div class="bg-pink-50 p-2 rounded-2xl border border-pink-200">
+            <p class="text-pink-400 font-bold">Hôm Qua (PM2.5)</p>
+            <p id="compareYesterday" class="font-cute font-bold text-slate-500 text-sm mt-1">0 µg/m³</p>
+          </div>
+          <div class="bg-pink-50 p-2 rounded-2xl border border-pink-200">
+            <p class="text-pink-400 font-bold">Hôm Nay (TB)</p>
+            <p id="compareToday" class="font-cute font-bold text-emerald-500 text-sm mt-1">0 µg/m³</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="cute-card rounded-t-3xl border-t-4 border-pink-200 py-4 px-4 text-center text-xs text-pink-400 font-semibold">
+    Hệ thống Lọc Không Khí Thông Minh 🌱 Kết nối Bluetooth M38 & ESP32
+  </footer>
+
+  <!-- SCRIPT LOGIC -->
+  <script>
+    const DEFAULT_WELCOME_SUBJECT = "Lời chào từ Máy Lọc Không Khí MLKK 🌿";
+    const DEFAULT_WELCOME_MESSAGE = "Xin chào bạn, tôi là MLKK 🌿 tôi sẽ giúp cho ngôi nhà của bạn  ^-^";
+
+    let activeConnMode = "wifi";
+    let espIp = "";
+    let isConnected = false;
+    let fetchInterval = null;
+    let lastAlertPayload = null;
+
+    let userInfo = {
+      name: "",
+      email: "",
+      ip: "",
+      scriptUrl: ""
+    };
+
+    let lastEmailTriggerTime = 0;
+
+    let statsData = {
+      pieCounts: [0, 0, 0, 0],
+      todayPm25Sum: 0,
+      todayCo2Sum: 0,
+      todaySamples: 0,
+      yesterdayPm25: 0,
+      yesterdayCo2: 0,
+      twoDaysAgoPm25: 0,
+      twoDaysAgoCo2: 0
+    };
+
+    let totalFilterDays = parseInt(localStorage.getItem('filterTotalDays')) || 180;
+    let filterDaysLeft = parseInt(localStorage.getItem('filterDaysLeft')) || 180;
+    document.getElementById('filterDurationSelect').value = totalFilterDays;
+    updateFilterUI();
+
+    let bluetoothDevice = null;
+    let gattServer = null;
+    let txCharacteristic = null;
+
+    const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const UART_TX_CHARACTERISTIC_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+    const ctxPie = document.getElementById('dailyPieChart').getContext('2d');
+    const dailyPieChart = new Chart(ctxPie, {
+      type: 'doughnut',
+      data: {
+        labels: ['Tốt (≤15) 🌿', 'Trung Bình (16-35) 🌤️', 'Kém (36-56) ⚠️', 'Nguy Hại (>56) 🚨'],
+        datasets: [{
+          data: [0, 0, 0, 0],
+          backgroundColor: ['#a8e6cf', '#fff176', '#ffb6c1', '#f87171'],
+          borderWidth: 3,
+          borderColor: '#ffffff'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'right',
+            labels: { font: { family: 'Quicksand', weight: '700', size: 11 }, color: '#5a4b56' }
+          }
+        }
+      }
+    });
+
+    const ctxBar = document.getElementById('comparisonBarChart').getContext('2d');
+    const comparisonBarChart = new Chart(ctxBar, {
+      type: 'bar',
+      data: {
+        labels: ['2 Ngày Trước', 'Hôm Qua', 'Hôm Nay'],
+        datasets: [
+          {
+            label: 'PM2.5 Trung Bình (µg/m³)',
+            data: [0, 0, 0],
+            backgroundColor: '#818cf8',
+            borderRadius: 10
+          },
+          {
+            label: 'CO2 Trung Bình (ppm)',
+            data: [0, 0, 0],
+            backgroundColor: '#f472b6',
+            borderRadius: 10
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { family: 'Quicksand', weight: '600' }, color: '#94a3b8' } },
+          y: { beginAtZero: true, grid: { color: '#ffe3ec' }, ticks: { font: { family: 'Quicksand', weight: '700' }, color: '#818cf8' } }
+        },
+        plugins: {
+          legend: { labels: { font: { family: 'Quicksand', weight: '700', size: 10 }, color: '#5a4b56' } }
+        }
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      try {
+        const savedUser = localStorage.getItem("air_purifier_user_gas");
+        if (savedUser) {
+          userInfo = JSON.parse(savedUser);
+          applyUserInfoToUI();
+        } else {
+          const savedIp = localStorage.getItem("esp32_ip");
+          if (savedIp) {
+            userInfo.ip = savedIp;
+            document.getElementById("espIpInput").value = savedIp;
+          }
+        }
+
+        const savedStats = localStorage.getItem("air_purifier_stats");
+        if (savedStats) {
+          statsData = JSON.parse(savedStats);
+        }
+      } catch (e) {
+        console.warn("Lỗi đọc dữ liệu lưu trữ:", e);
+      }
+      refreshChartsUI();
+    });
+
+    function openUserModal() {
+      document.getElementById('inputUserName').value = userInfo.name || "";
+      document.getElementById('inputUserEmail').value = userInfo.email || "";
+      document.getElementById('inputUserIp').value = userInfo.ip || document.getElementById('espIpInput').value || "";
+      document.getElementById('inputScriptUrl').value = userInfo.scriptUrl || "";
+      
+      const savedTag = document.getElementById('savedStatusTag');
+      const logoutBtn = document.getElementById('btnLogoutUser');
+      if (userInfo.email) {
+        savedTag.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+      } else {
+        savedTag.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+
+      document.getElementById('userModal').classList.remove('hidden');
+    }
+
+    function closeUserModal() {
+      document.getElementById('userModal').classList.add('hidden');
+    }
+
+    function persistUserToStorage(data) {
+      userInfo = { ...userInfo, ...data };
+      localStorage.setItem("air_purifier_user_gas", JSON.stringify(userInfo));
+      if (userInfo.ip) {
+        localStorage.setItem("esp32_ip", userInfo.ip);
+      }
+      applyUserInfoToUI();
+    }
+
+    function saveUserInfo() {
+      const name = document.getElementById('inputUserName').value.trim();
+      const email = document.getElementById('inputUserEmail').value.trim();
+      const ip = document.getElementById('inputUserIp').value.trim();
+      const scriptUrl = document.getElementById('inputScriptUrl').value.trim();
+
+      if (!email || !email.includes('@')) {
+        alert("Vui lòng nhập địa chỉ Email đăng nhập hợp lệ!");
+        return;
+      }
+
+      persistUserToStorage({ name, email, ip, scriptUrl });
+      closeUserModal();
+      alert(`Đã lưu thông tin đăng nhập cho các lần sau!\n• Tên NSD: ${name || 'Chưa đặt'}\n• Email: ${email}\n• IP Máy: ${ip || 'Chưa nhập'}`);
+    }
+
+    function logoutUserInfo() {
+      if (!confirm("Bạn muốn xóa thông tin đăng nhập đã lưu trên thiết bị này?")) return;
+      userInfo = { name: "", email: "", ip: "", scriptUrl: "" };
+      localStorage.removeItem("air_purifier_user_gas");
+      localStorage.removeItem("esp32_ip");
+      document.getElementById('espIpInput').value = "";
+      document.getElementById('desktopUserBadge').innerText = "Đăng nhập Email";
+      document.getElementById('mobileUserBadge').innerText = "Đăng nhập Email";
+      document.getElementById('headerUserGreeting').innerText = "Góc Nhỏ Trong Lành Của Bạn 🌱";
+      closeUserModal();
+    }
+
+    function applyUserInfoToUI() {
+      if (userInfo.ip) {
+        document.getElementById('espIpInput').value = userInfo.ip;
+        espIp = userInfo.ip;
+      }
+      if (userInfo.email) {
+        document.getElementById('desktopUserBadge').innerText = userInfo.name || userInfo.email;
+        document.getElementById('mobileUserBadge').innerText = userInfo.name || "Đã đăng nhập";
+        document.getElementById('headerUserGreeting').innerText = `Xin chào ${userInfo.name || 'bạn'} • Nhận qua: ${userInfo.email} 🌱`;
+      }
+    }
+
+    // --- GỬI EMAIL QUA JSONP (<script>) ĐỂ VƯỢT CHẶN TRÊN FILE LOCAL / TRÌNH DUYỆT ---
+    function autoSendEmail(toEmail, subject, messageBody, isTest = false) {
+      if (!userInfo.scriptUrl) {
+        alert("Vui lòng dán URL Google Apps Script (kết thúc bằng /exec) vào ô cấu hình!");
+        return;
+      }
+
+      const btnTest = document.getElementById('btnTestEmail');
+      if (isTest && btnTest) {
+        btnTest.disabled = true;
+        btnTest.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang gửi...`;
+      }
+
+      const cbName = "mlkk_cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+      const scriptEl = document.createElement("script");
+      let settled = false;
+
+      const finish = (ok, info) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+
+        if (isTest && btnTest) {
+          btnTest.disabled = false;
+          btnTest.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Thử Email`;
+        }
+
+        if (ok) {
+          if (isTest) {
+            alert(`✅ Đã gửi email thành công tới ${toEmail}!\nNội dung: "${messageBody}"`);
+          }
+        } else {
+          if (isTest) {
+            alert("❌ Gửi email thất bại: " + (info || "Kiểm tra lại URL /exec và quyền 'Bất kỳ ai' khi Triển khai."));
+          }
+        }
+      };
+
+      window[cbName] = function(payload) {
+        if (payload && payload.ok) {
+          finish(true);
+        } else {
+          finish(false, (payload && payload.error) || "Apps Script trả về lỗi");
+        }
+      };
+
+      const timer = setTimeout(() => {
+        finish(false, "Hết thời gian chờ phản hồi từ Google Apps Script (kiểm tra lại link /exec hoặc quyền 'Bất kỳ ai').");
+      }, 15000);
+
+      scriptEl.onerror = function() {
+        finish(false, "Không tải được URL Google Apps Script. Hãy kiểm tra link /exec và đã chọn 'Bất kỳ ai' chưa.");
+      };
+
+      const sep = userInfo.scriptUrl.includes("?") ? "&" : "?";
+      const qs = new URLSearchParams({
+        callback: cbName,
+        to_email: toEmail,
+        subject: subject,
+        message: messageBody
+      });
+
+      scriptEl.src = `${userInfo.scriptUrl}${sep}${qs.toString()}`;
+      document.body.appendChild(scriptEl);
+    }
+
+    function testEmailAlert() {
+      const name = document.getElementById('inputUserName').value.trim();
+      const email = document.getElementById('inputUserEmail').value.trim();
+      const ip = document.getElementById('inputUserIp').value.trim();
+      const scriptUrl = document.getElementById('inputScriptUrl').value.trim();
+
+      if (!email || !email.includes('@')) {
+        alert("Vui lòng nhập Email đăng nhập trước khi nhấn Thử Email!");
+        return;
+      }
+
+      persistUserToStorage({ name, email, ip, scriptUrl });
+      autoSendEmail(email, DEFAULT_WELCOME_SUBJECT, DEFAULT_WELCOME_MESSAGE, true);
+    }
+
+    function triggerEmailAlert(reason, co2, gas) {
+      const email = userInfo.email;
+      if (!email) return;
+
+      const userName = userInfo.name || "Chủ nhà";
+      const ipText = userInfo.ip || espIp || "Chưa rõ IP";
+
+      const isFireRisk = Number(co2) > 2500;
+      const isGasRisk = Number(gas) > 30;
+
+      let alertDetails = [];
+      let subjectTag = "";
+
+      if (isFireRisk) {
+        subjectTag = "NGUY CƠ CHÁY (CO2 CAO)";
+        alertDetails.push(
+          `🔥 CẢNH BÁO NGUY CƠ CHÁY DO CO2 CAO: Nồng độ CO2 hiện tại là ${co2} ppm (vượt ngưỡng nguy cơ cháy > 2500 ppm). Hãy kiểm tra ngay khu vực có khói, nhiệt hoặc nguồn lửa.`
+        );
+      }
+
+      if (isGasRisk) {
+        subjectTag = subjectTag ? `${subjectTag} & KHÍ GAS QUÁ CAO` : "KHÍ GAS / KHÍ ĐỘC QUÁ CAO";
+        alertDetails.push(
+          `☠️ CẢNH BÁO KHÍ GAS / KHÍ ĐỘC QUÁ CAO: Nồng độ khí gas/khí độc hiện tại là ${gas}% (vượt mức an toàn > 30%). Hãy mở thông gió, kiểm tra rò rỉ gas và tránh bật/tắt thiết bị gây tia lửa.`
+        );
+      }
+
+      const subject = `🚨 KHẨN CẤP [${subjectTag || reason}] - Máy Lọc Không Khí MLKK`;
+      const alertMessage =
+        `${DEFAULT_WELCOME_MESSAGE}\n\n` +
+        `Xin chào ${userName},\n` +
+        `Hệ thống Máy Lọc Không Khí (IP: ${ipText}) vừa ghi nhận tình trạng khẩn cấp:\n\n` +
+        `${alertDetails.join("\n\n")}\n\n` +
+        `📊 Số liệu đo được:\n` +
+        `- Khí CO2: ${co2} ppm\n` +
+        `- Khí Gas / Khí độc: ${gas}%\n\n` +
+        `Vui lòng kiểm tra ngôi nhà ngay lập tức!`;
+
+      lastAlertPayload = { email, subject, alertMessage };
+
+      const now = Date.now();
+      if (now - lastEmailTriggerTime > 60000) {
+        lastEmailTriggerTime = now;
+        autoSendEmail(email, subject, alertMessage, false);
+      }
+    }
+
+    function resendAlertEmail() {
+      if (lastAlertPayload) {
+        autoSendEmail(lastAlertPayload.email, lastAlertPayload.subject, lastAlertPayload.alertMessage, true);
+      }
+    }
+
+    function resetChartsData() {
+      statsData = {
+        pieCounts: [0, 0, 0, 0],
+        todayPm25Sum: 0,
+        todayCo2Sum: 0,
+        todaySamples: 0,
+        yesterdayPm25: 0,
+        yesterdayCo2: 0,
+        twoDaysAgoPm25: 0,
+        twoDaysAgoCo2: 0
+      };
+      localStorage.setItem("air_purifier_stats", JSON.stringify(statsData));
+      refreshChartsUI();
+      alert("Đã reset toàn bộ số liệu biểu đồ về 0! 📊");
+    }
+
+    function recordSensorStats(pm25, co2) {
+      if (pm25 <= 15) statsData.pieCounts[0]++;
+      else if (pm25 <= 35) statsData.pieCounts[1]++;
+      else if (pm25 <= 56) statsData.pieCounts[2]++;
+      else statsData.pieCounts[3]++;
+
+      statsData.todayPm25Sum += Number(pm25);
+      statsData.todayCo2Sum += Number(co2);
+      statsData.todaySamples++;
+
+      localStorage.setItem("air_purifier_stats", JSON.stringify(statsData));
+      refreshChartsUI();
+    }
+
+    function refreshChartsUI() {
+      dailyPieChart.data.datasets[0].data = [...statsData.pieCounts];
+      dailyPieChart.update();
+
+      const avgTodayPm25 = statsData.todaySamples > 0 
+        ? Math.round(statsData.todayPm25Sum / statsData.todaySamples) 
+        : 0;
+      const avgTodayCo2 = statsData.todaySamples > 0 
+        ? Math.round(statsData.todayCo2Sum / statsData.todaySamples) 
+        : 0;
+
+      comparisonBarChart.data.datasets[0].data = [statsData.twoDaysAgoPm25, statsData.yesterdayPm25, avgTodayPm25];
+      comparisonBarChart.data.datasets[1].data = [statsData.twoDaysAgoCo2, statsData.yesterdayCo2, avgTodayCo2];
+      comparisonBarChart.update();
+
+      document.getElementById('compareBefore').innerText = `${statsData.twoDaysAgoPm25} µg/m³`;
+      document.getElementById('compareYesterday').innerText = `${statsData.yesterdayPm25} µg/m³`;
+      document.getElementById('compareToday').innerText = `${avgTodayPm25} µg/m³`;
+    }
+
+    function switchChartTab(type) {
+      const pieContainer = document.getElementById('pieChartContainer');
+      const barContainer = document.getElementById('barChartContainer');
+      const tabPie = document.getElementById('tabPieChart');
+      const tabBar = document.getElementById('tabBarChart');
+
+      if (type === 'pie') {
+        pieContainer.classList.remove('hidden');
+        barContainer.classList.add('hidden');
+        tabPie.className = "px-3 py-1 rounded-xl text-xs font-bold bg-white text-pink-500 shadow-sm transition";
+        tabBar.className = "px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition";
+      } else {
+        pieContainer.classList.add('hidden');
+        barContainer.classList.remove('hidden');
+        tabBar.className = "px-3 py-1 rounded-xl text-xs font-bold bg-white text-indigo-500 shadow-sm transition";
+        tabPie.className = "px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition";
+      }
+    }
+
+    function switchConnMode(mode) {
+      if (isConnected) {
+        if (activeConnMode === 'wifi') stopWifiFetching();
+        else disconnectBluetooth();
+      }
+
+      activeConnMode = mode;
+      const tabWifi = document.getElementById('tabWifi');
+      const tabBt = document.getElementById('tabBt');
+      const wifiInputGroup = document.getElementById('wifiInputGroup');
+      const btnConnectWifi = document.getElementById('btnConnectWifi');
+      const btnConnectBt = document.getElementById('btnConnectBt');
+
+      if (mode === 'wifi') {
+        tabWifi.className = "px-3 py-1 rounded-xl text-xs font-bold bg-white text-pink-500 shadow-sm transition";
+        tabBt.className = "px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition";
+        wifiInputGroup.classList.remove('hidden');
+        btnConnectWifi.classList.remove('hidden');
+        btnConnectBt.classList.add('hidden');
+      } else {
+        tabBt.className = "px-3 py-1 rounded-xl text-xs font-bold bg-white text-indigo-500 shadow-sm transition";
+        tabWifi.className = "px-3 py-1 rounded-xl text-xs font-bold text-pink-400 hover:text-pink-600 transition";
+        wifiInputGroup.classList.add('hidden');
+        btnConnectWifi.classList.add('hidden');
+        btnConnectBt.classList.remove('hidden');
+        btnConnectBt.classList.add('flex');
+      }
+    }
+
+    function updateFilterDuration() {
+      totalFilterDays = parseInt(document.getElementById('filterDurationSelect').value);
+      filterDaysLeft = totalFilterDays;
+      localStorage.setItem('filterTotalDays', totalFilterDays);
+      localStorage.setItem('filterDaysLeft', filterDaysLeft);
+      updateFilterUI();
+    }
+
+    function resetFilterTimer() {
+      filterDaysLeft = totalFilterDays;
+      localStorage.setItem('filterDaysLeft', filterDaysLeft);
+      updateFilterUI();
+      alert("Đã cập nhật màng lọc mới thành công! 🌱");
+    }
+
+    function updateFilterUI() {
+      const percentage = Math.max(0, Math.min(100, (filterDaysLeft / totalFilterDays) * 100));
+      document.getElementById('filterDaysRemaining').innerText = `${filterDaysLeft} ngày`;
+      document.getElementById('filterProgressBar').style.width = `${percentage}%`;
+
+      const badge = document.getElementById('filterStatusBadge');
+      const notice = document.getElementById('filterNoticeText');
+      const bar = document.getElementById('filterProgressBar');
+
+      if (filterDaysLeft > totalFilterDays * 0.2) {
+        badge.innerText = "Còn Tốt";
+        badge.className = "text-[10px] px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200";
+        bar.className = "bg-gradient-to-r from-emerald-300 to-teal-400 h-full rounded-full transition-all duration-500";
+        notice.innerText = "Màng lọc hoạt động tốt, hệ thống sẽ nhắc nhở khi đến hạn.";
+      } else if (filterDaysLeft > 0) {
+        badge.innerText = "Sắp Hết Hạn ⚠️";
+        badge.className = "text-[10px] px-2.5 py-1 rounded-full bg-amber-100 text-amber-600 font-bold border border-amber-200";
+        bar.className = "bg-gradient-to-r from-amber-300 to-orange-400 h-full rounded-full transition-all duration-500";
+        notice.innerText = "⚠️ Màng lọc sắp hết hạn! Bạn nên chuẩn bị thay màng lọc mới.";
+      } else {
+        badge.innerText = "Cần Thay Mới 🚨";
+        badge.className = "text-[10px] px-2.5 py-1 rounded-full bg-red-100 text-red-600 font-bold border border-red-200 animate-pulse";
+        bar.className = "bg-gradient-to-r from-red-400 to-rose-600 h-full rounded-full transition-all duration-500";
+        notice.innerText = "🚨 Đã đến hạn thay màng lọc! Vui lòng thay ngay để đảm bảo chất lượng không khí.";
+      }
+    }
+
+    function toggleWifiConnect() {
+      const input = document.getElementById('espIpInput');
+      if (!isConnected) {
+        if (!input.value.trim()) {
+          alert("Nhập địa chỉ IP của ESP32 để kết nối @-@ !!!");
+          return;
+        }
+        espIp = input.value.trim();
+        persistUserToStorage({ ip: espIp });
+        startWifiFetching();
+      } else {
+        stopWifiFetching();
+      }
+    }
+
+    function startWifiFetching() {
+      isConnected = true;
+      document.getElementById('btnConnectWifi').innerHTML = `<i class="fa-solid fa-plug-circle-xmark"></i><span>Ngắt</span>`;
+      document.getElementById('btnConnectWifi').className = "bg-rose-400 hover:bg-rose-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 flex items-center gap-1.5";
+
+      setOnlineStatus("Đã Nối Wi-Fi ✨", "text-emerald-500");
+      fetchSensorData();
+      fetchInterval = setInterval(fetchSensorData, 2000);
+    }
+
+    function stopWifiFetching() {
+      isConnected = false;
+      clearInterval(fetchInterval);
+
+      document.getElementById('btnConnectWifi').innerHTML = `<i class="fa-solid fa-plug"></i><span>Kết Nối</span>`;
+      document.getElementById('btnConnectWifi').className = "bg-gradient-to-r from-pink-400 to-pink-300 hover:from-pink-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 flex items-center gap-1.5";
+
+      setOfflineStatus();
+    }
+
+    async function toggleBluetoothConnect() {
+      if (!navigator.bluetooth) {
+        alert("Trình duyệt không hỗ trợ Web Bluetooth! Hãy sử dụng Chrome trên Android hoặc Cốc Cốc.");
+        return;
+      }
+
+      if (!isConnected) {
+        try {
+          bluetoothDevice = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: [UART_SERVICE_UUID, '00001101-0000-1000-8000-00805f9b34fb']
+          });
+
+          bluetoothDevice.addEventListener('gattserverdisconnected', onBluetoothDisconnected);
+          gattServer = await bluetoothDevice.gatt.connect();
+
+          const service = await gattServer.getPrimaryService(UART_SERVICE_UUID);
+          txCharacteristic = await service.getCharacteristic(UART_TX_CHARACTERISTIC_UUID);
+
+          await txCharacteristic.startNotifications();
+          txCharacteristic.addEventListener('characteristicvaluechanged', handleBluetoothData);
+
+          isConnected = true;
+          document.getElementById('btnConnectBt').innerHTML = `<i class="fa-solid fa-bluetooth-b"></i><span>Ngắt M38</span>`;
+          document.getElementById('btnConnectBt').className = "bg-rose-400 hover:bg-rose-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 flex items-center gap-1.5";
+
+          setOnlineStatus("Đã Nối M38 📶", "text-indigo-500");
+        } catch (error) {
+          console.error("Lỗi Bluetooth:", error);
+          alert("Không thể kết nối Bluetooth: " + error.message);
+        }
+      } else {
+        disconnectBluetooth();
+      }
+    }
+
+    function disconnectBluetooth() {
+      if (bluetoothDevice && bluetoothDevice.gatt.connected) {
+        bluetoothDevice.gatt.disconnect();
+      }
+      onBluetoothDisconnected();
+    }
+
+    function onBluetoothDisconnected() {
+      isConnected = false;
+      document.getElementById('btnConnectBt').innerHTML = `<i class="fa-solid fa-bluetooth-b"></i><span>Ghép M38</span>`;
+      document.getElementById('btnConnectBt').className = "bg-gradient-to-r from-indigo-400 to-sky-400 hover:from-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-2xl transition cute-shadow active:scale-95 flex items-center gap-1.5";
+      setOfflineStatus();
+    }
+
+    let btBuffer = "";
+    function handleBluetoothData(event) {
+      const decoder = new TextDecoder('utf-8');
+      const chunk = decoder.decode(event.target.value);
+      btBuffer += chunk;
+
+      if (btBuffer.includes('\n')) {
+        const lines = btBuffer.split('\n');
+        btBuffer = lines.pop();
+
+        for (let line of lines) {
+          line = line.trim();
+          if (line) {
+            try {
+              const data = JSON.parse(line);
+              updateUI(data.pm25, data.co2, data.gas, data.temp, data.hum);
+            } catch (e) {
+              console.log("Chuỗi thô:", line);
+            }
+          }
+        }
+      }
+    }
+
+    function setOnlineStatus(text, colorClass) {
+      document.getElementById('statusDot').className = "w-3 h-3 rounded-full bg-emerald-400 heart-beat";
+      document.getElementById('statusText').innerText = text;
+      document.getElementById('statusText').className = `${colorClass} font-bold`;
+    }
+
+    function setOfflineStatus() {
+      document.getElementById('statusDot').className = "w-3 h-3 rounded-full bg-pink-300";
+      document.getElementById('statusText').innerText = "Offline";
+      document.getElementById('statusText').className = "text-pink-300 font-bold";
+    }
+
+    async function fetchSensorData() {
+      if (!espIp || activeConnMode !== 'wifi') return;
+      try {
+        const response = await fetch(`http://${espIp}/api/data`);
+        if (response.ok) {
+          const data = await response.json();
+          updateUI(data.pm25, data.co2, data.gas, data.temp, data.hum);
+        }
+      } catch (err) {
+        console.warn("Đang chờ phản hồi thực từ ESP32...", err);
+      }
+    }
+
+    function updateUI(pm25, co2, gas, temp, humid) {
+      document.getElementById('mainPm25Val').innerText = pm25;
+      document.getElementById('cardPm25').innerText = pm25;
+      document.getElementById('cardCo2').innerText = co2;
+      document.getElementById('bannerCo2').innerText = `${co2} ppm`;
+      document.getElementById('cardGas').innerText = gas;
+      document.getElementById('bannerGas').innerText = gas > 30 ? "Nguy Hiểm 🚨" : "An Toàn";
+      document.getElementById('cardTemp').innerText = temp;
+      document.getElementById('bannerTemp').innerText = `${temp} °C`;
+      document.getElementById('cardHumid').innerText = humid;
+      document.getElementById('bannerHumid').innerText = `${humid} %`;
+
+      document.getElementById('barPm25').style.width = `${Math.min(pm25, 100)}%`;
+      document.getElementById('barCo2').style.width = `${Math.min((co2 / 2000) * 100, 100)}%`;
+      document.getElementById('barGas').style.width = `${Math.min(gas, 100)}%`;
+      document.getElementById('barTemp').style.width = `${Math.min((temp / 50) * 100, 100)}%`;
+      document.getElementById('barHumid').style.width = `${Math.min(humid, 100)}%`;
+
+      recordSensorStats(pm25, co2);
+
+      const fireBanner = document.getElementById('fireAlertBanner');
+      const fireAlertText = document.getElementById('fireAlertText');
+      const gasCard = document.getElementById('gasCardContainer');
+      const badgeGas = document.getElementById('badgeGas');
+      const badgeCo2 = document.getElementById('badgeCo2');
+
+      const isFireRisk = Number(co2) > 2500;
+      const isGasRisk = Number(gas) > 30;
+
+      if (isFireRisk || isGasRisk) {
+        let reason = "";
+        if (isFireRisk && isGasRisk) reason = "NGUY CƠ CHÁY (CO2 CAO) & KHÍ GAS QUÁ CAO";
+        else if (isFireRisk) reason = "NGUY CƠ CHÁY DO CO2 CAO";
+        else reason = "KHÍ GAS / KHÍ ĐỘC QUÁ CAO";
+
+        fireAlertText.innerText = `🚨 ${reason}! (CO2: ${co2} ppm | Gas: ${gas}%) - Đang tự gửi Email tới ${userInfo.email || 'Email đã lưu'}!`;
+        fireBanner.classList.remove('hidden');
+
+        gasCard.className = "cute-card rounded-3xl p-5 border-3 border-red-500 bg-red-50 transition-all duration-300 animate-pulse";
+        badgeGas.innerText = isGasRisk ? "GAS QUÁ CAO 🚨" : "An Toàn";
+        badgeGas.className = isGasRisk 
+          ? "text-[10px] px-3 py-1 rounded-full bg-red-100 text-red-600 font-bold border border-red-300"
+          : "text-[10px] px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200";
+
+        badgeCo2.innerText = isFireRisk ? "NGUY CƠ CHÁY 🚨" : "Bình Thường";
+        badgeCo2.className = isFireRisk
+          ? "text-[10px] px-3 py-1 rounded-full bg-red-100 text-red-600 font-bold border border-red-300"
+          : "text-[10px] px-3 py-1 rounded-full bg-amber-100 text-amber-600 font-bold border border-amber-200";
+
+        triggerEmailAlert(reason, co2, gas);
+      } else {
+        fireBanner.classList.add('hidden');
+        gasCard.className = "cute-card rounded-3xl p-5 hover:border-red-300 transition-all duration-300";
+        badgeGas.innerText = "An Toàn";
+        badgeGas.className = "text-[10px] px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200";
+        badgeCo2.innerText = "An Toàn";
+        badgeCo2.className = "text-[10px] px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200";
+      }
+
+      const banner = document.getElementById('aqiBanner');
+      const statusText = document.getElementById('aqiStatusText');
+      const desc = document.getElementById('aqiDesc');
+      const aqiBadgeLabel = document.getElementById('aqiBadgeLabel');
+      const badgePm25 = document.getElementById('badgePm25');
+      const pmVal = Number(pm25);
+
+      if (pmVal <= 15) {
+        banner.className = "cute-card rounded-3xl p-6 border-3 border-emerald-200 relative overflow-hidden";
+        statusText.innerText = "Không Khí Tốt 🌿";
+        statusText.className = "text-2xl lg:text-3xl font-cute font-bold text-emerald-500";
+        desc.innerText = "Lượng bụi mịn ở mức Tốt (≤ 15 µg/m³)! Bạn tha hồ hít thở không khí trong lành nhé 🌿✨";
+        if (aqiBadgeLabel) {
+          aqiBadgeLabel.innerText = "Tốt";
+          aqiBadgeLabel.className = "text-xs font-bold bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full border border-emerald-300";
+        }
+        if (badgePm25) {
+          badgePm25.innerText = "Tốt 🌿";
+          badgePm25.className = "text-[10px] px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 font-bold border border-emerald-200";
+        }
+      } else if (pmVal <= 35) {
+        banner.className = "cute-card rounded-3xl p-6 border-3 border-amber-200 relative overflow-hidden";
+        statusText.innerText = "Không Khí Trung Bình 🌤️";
+        statusText.className = "text-2xl lg:text-3xl font-cute font-bold text-amber-500";
+        desc.innerText = "Lượng bụi mịn ở mức Trung Bình (16 - 35 µg/m³), nên theo dõi thêm chất lượng không khí trong phòng.";
+        if (aqiBadgeLabel) {
+          aqiBadgeLabel.innerText = "Trung Bình";
+          aqiBadgeLabel.className = "text-xs font-bold bg-amber-100 text-amber-600 px-3 py-1 rounded-full border border-amber-300";
+        }
+        if (badgePm25) {
+          badgePm25.innerText = "Trung Bình 🌤️";
+          badgePm25.className = "text-[10px] px-3 py-1 rounded-full bg-amber-100 text-amber-600 font-bold border border-amber-200";
+        }
+      } else if (pmVal <= 56) {
+        banner.className = "cute-card rounded-3xl p-6 border-3 border-orange-300 relative overflow-hidden";
+        statusText.innerText = "Không Khí Kém ⚠️";
+        statusText.className = "text-2xl lg:text-3xl font-cute font-bold text-orange-500";
+        desc.innerText = "Lượng bụi mịn ở mức Kém (36 - 56 µg/m³), nên bật máy lọc công suất cao và hạn chế mở cửa.";
+        if (aqiBadgeLabel) {
+          aqiBadgeLabel.innerText = "Kém";
+          aqiBadgeLabel.className = "text-xs font-bold bg-orange-100 text-orange-600 px-3 py-1 rounded-full border border-orange-300";
+        }
+        if (badgePm25) {
+          badgePm25.innerText = "Kém ⚠️";
+          badgePm25.className = "text-[10px] px-3 py-1 rounded-full bg-orange-100 text-orange-600 font-bold border border-orange-200";
+        }
+      } else {
+        banner.className = "cute-card rounded-3xl p-6 border-3 border-rose-300 relative overflow-hidden";
+        statusText.innerText = "Không Khí Nguy Hại 🚨";
+        statusText.className = "text-2xl lg:text-3xl font-cute font-bold text-rose-500";
+        desc.innerText = "Nồng độ bụi mịn vượt ngưỡng Nguy Hại (> 56 µg/m³)! Hãy xử lý lọc khí hoặc kiểm tra nguồn bụi ngay!";
+        if (aqiBadgeLabel) {
+          aqiBadgeLabel.innerText = "Nguy Hại";
+          aqiBadgeLabel.className = "text-xs font-bold bg-rose-100 text-rose-600 px-3 py-1 rounded-full border border-rose-300";
+        }
+        if (badgePm25) {
+          badgePm25.innerText = "Nguy Hại 🚨";
+          badgePm25.className = "text-[10px] px-3 py-1 rounded-full bg-rose-100 text-rose-600 font-bold border border-rose-200";
+        }
+      }
+    }
+
+    function dismissFireAlert() {
+      document.getElementById('fireAlertBanner').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
